@@ -3,6 +3,7 @@ package dev.modreloader.client;
 import dev.modreloader.ModReloader;
 import dev.modreloader.Platform;
 import dev.modreloader.command.ReloaderCommands;
+import dev.modreloader.hotadd.CompatPatches;
 import dev.modreloader.hotadd.LateAccessTransformers;
 import dev.modreloader.hotadd.MixinProbe;
 import dev.modreloader.hotadd.PlatformHooks;
@@ -49,6 +50,7 @@ public final class ClientBootstrap {
         // Relaunched process: wait for the old JVM before writing the instance dir.
         Relauncher.awaitPreviousProcess();
         PlatformHooks.install(new ClientPlatformHooks());
+        CompatPatches.register(new VideoSettingsRedirect());
         // The integrated server fires RegisterCommandsEvent too, so capture it on
         // a client as well; otherwise a hot-added mod's commands never exist in
         // single-player (they only ever worked on a dedicated server).

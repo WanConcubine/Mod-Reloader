@@ -1,7 +1,11 @@
 package dev.modreloader.client;
 
 import dev.modreloader.ModReloader;
+import dev.modreloader.hotadd.CompatPatch;
+import dev.modreloader.hotadd.HookContext;
+import dev.modreloader.hotadd.HookPoint;
 import dev.modreloader.hotadd.MixinProbe;
+import dev.modreloader.hotadd.PatchResult;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.neoforged.fml.ModContainer;
@@ -25,14 +29,34 @@ import java.util.Map;
  * {@code VideoSettingsScreen} AND register a config screen are redirected, so
  * ordinary hot-added mods keep their own config entries and the vanilla screen.
  */
-final class VideoSettingsRedirect {
+public final class VideoSettingsRedirect implements CompatPatch {
     private static final Map<String, ModContainer> CONFIG_SCREENS = new LinkedHashMap<>();
     private static boolean installed;
 
-    private VideoSettingsRedirect() {
+    public VideoSettingsRedirect() {
     }
 
-    static void consider(Path jar, List<ModContainer> containers) {
+    @Override
+    public String name() {
+        return "video-settings-redirect";
+    }
+
+    @Override
+    public boolean matches(HookPoint point, HookContext ctx) {
+        return point == HookPoint.AFTER_DATAPACK && ctx.primaryJar() != null;
+    }
+
+    @Override
+    public PatchResult apply(HookPoint point, HookContext ctx) {
+        List<ModContainer> containers = ctx.containers().stream()
+                .filter(ModContainer.class::isInstance)
+                .map(ModContainer.class::cast)
+                .toList();
+        consider(ctx.primaryJar(), containers);
+        return PatchResult.ok();
+    }
+
+    private static void consider(Path jar, List<ModContainer> containers) {
         if (!MixinProbe.declaresOptionsScreenTarget(jar)) {
             return;
         }

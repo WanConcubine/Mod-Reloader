@@ -27,7 +27,7 @@ import dev.modreloader.reflect.UnsafeAccess;
  * field name), which is why this lives next to the other capability anchors and
  * logs loudly instead of failing the add.
  */
-public final class XaeroLibChannels {
+public final class XaeroLibChannels implements CompatPatch {
     /** Registries with a private {@code boolean frozen} and a public INSTANCE. */
     private static final String[] REGISTRIES = {
             "xaero.lib.common.config.channel.register.ConfigChannelRegistry",
@@ -47,7 +47,29 @@ public final class XaeroLibChannels {
 
     private static final List<Opened> opened = new ArrayList<>();
 
-    private XaeroLibChannels() {
+    XaeroLibChannels() {
+    }
+
+    @Override
+    public String name() {
+        return "xaero-lib";
+    }
+
+    @Override
+    public boolean matches(HookPoint point, HookContext ctx) {
+        return point == HookPoint.BEFORE_CONSTRUCT || point == HookPoint.AFTER_SUCCESS;
+    }
+
+    @Override
+    public PatchResult apply(HookPoint point, HookContext ctx) {
+        if (point == HookPoint.BEFORE_CONSTRUCT) {
+            if (ctx.primaryJar() != null && appliesTo(ctx.primaryJar())) {
+                open(ctx.rollback());
+            }
+        } else if (point == HookPoint.AFTER_SUCCESS) {
+            close();
+        }
+        return PatchResult.ok();
     }
 
     /** True when the jar (its own classes) references one of the guarded registries. */

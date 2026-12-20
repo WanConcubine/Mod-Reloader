@@ -92,6 +92,55 @@ mixin 落定 / payload / capability / 命令重放；任一之后再失败即置
 93→110 个单测几乎不碰引擎主流程；L2 缺失、harness 约 600 行重复、本机 noFocus 失效。
 本文档的统计也已从 11-16 的版本刷新（见上表）。
 
+## 2026-12-20 复审（per-mod 适配硬编码与开闭）
+
+**结论**：主坏味道不是引擎主流程的 if 链（`add()` 已是阶段方法 + `Result`，顺序由 `AddStagePlan` 钉住），
+而是**逐 mod 适配以直接调用 + 各自为政的守卫缝在流程里**——新增一个 patch 要改 `HotAddEngine.add` 的位置代码，
+可能还要改 `ClientPlatformHooks` 或 UI 层，违背开闭原则。
+
+### P0-a 逐 mod 适配硬编码（开闭违背）
+
+| Patch | 调用点 | 匹配键 | 失败策略 | 开关 |
+|---|---|---|---|---|
+| ModernUI | `HotAddEngine` 174（beforeConstruct）/ 183（afterConstruct）/ 1001（afterClientStartup）；`MenuEntry` 35/51、`ClientBootstrap` 65（稳态字体回填） | `ids.contains("modernui") && enabled() && isClient()` | 构造前干净 fail；构造后/客户端**自动重启** + fail + 脏 | `modreloader.modernuiAdapter` |
+| XaeroLib | `HotAddEngine` 764（open）/ 1100（close） | jar 引用 4 个注册表类 | 尽力，rollback 恢复 | 无 |
+| SodiumBootstrap | `HotAddEngine` 1013 | `ids.contains("sodium") && isClient()` + 属性 | 每步只 log | `modreloader.sodiumBootstrap` |
+| VideoSettingsRedirect | `ClientPlatformHooks.afterHotAddConfigScreen` 167 | 声明 options mixin + 有配置屏 | 静默尝试 | 无 |
+
+四处不一致：① 匹配键三种（ids / 字节码引用 / mixin 声明），无 jar 内容哈希；② 失败策略三种各写各的；
+③ 开关属性名散落；④ 生命周期不对称（Xaero 的 close 只在 `succeed()`、失败靠 rollback；ModernUI 的稳态回填挂在 UI 层）。
+
+### P1 同族重复
+
+1. `mixinTier` 谓词复制 3 份：`ModReloaderI18n` 84、`FailureAnalyzer` 151、`ModReloaderScreen` 180。
+2. ModernUI 失败重启块复制 2 份：`HotAddEngine` 183-194 与 1001-1012。
+3. `ModReloaderI18n.blockReason` 用字符串 `contains/equals` 对 `ModInspector` 的错误文本分流（7 支，顺序敏感；诊断层，可后置）。
+4. 实验开关散落：`failAfter*` 4 处内联 + `tickBarrier`/`skipCapabilityReplay`/`lateAt`/`sodiumBootstrap`（后者字面量在
+   `SodiumBootstrap` 与 `SingletonFieldRepair` 各一份）/`modernuiAdapter`。failAfter 属 harness 注入可留，字符串重复要收。
+5. 大文件债（非 if 链，记录不动）：`MixinSupport` 1176 行、`LateCoremod` 775 行。
+
+### 不算坏味道（别误伤）
+
+`AddStagePlan.defaultFailure`、`FailureAnalyzer` 的 `switch(kind)`、`ModInspector` 四级三元链（封闭小枚举/与分析器对齐）；
+`EnumExtensions`（数据驱动通用）、`ArchitecturyEvents`/`NetworkAdaptation`（监听器快照通用）；`add()` 的阶段流水线。
+
+### ✅ 本轮收口（注册表策略，2026-12-20 已做）
+
+- 契约放 `hotadd`：`HookPoint`（BEFORE_CONSTRUCT / AFTER_CONSTRUCT / AFTER_CLIENT_STARTUP /
+  AFTER_DATAPACK / AFTER_SUCCESS）、`CompatPatch`（`name()` + `severity()` + `matches()` + `apply(point, ctx)`）、
+  `HookContext`（ids / primaryJar / containers / rollback；containers 用 `List<?>` 保持无游戏可测）、
+  `PatchResult`（OK / FAIL / RESTART / BEST_EFFORT）、`CompatPatches`（静态注册表 + `fire(point, ctx)`，
+  重复 name 忽略、抛异常按 severity 归类）、`CompatProperties`（属性名常量）。
+- 四个 patch 迁移为实现 `CompatPatch`：`ModernUIAdapter`（REQUIRED；before/after construct/startup 分别返回
+  FAIL/RESTART）、`XaeroLibChannels`（BEFORE_CONSTRUCT 开窗、AFTER_SUCCESS 关窗，仍走 rollback）、
+  `SodiumBootstrap`、`VideoSettingsRedirect`（客户端 bootstrap 注册）。
+- `HotAddEngine` 只在五个固定点 `CompatPatches.fire(...)` 或 `firePatches(...)`，不再引用具体 patch 类名；
+  失败处理按 `PatchResult` 集中（构造前 fail、构造后/客户端唯一重启路径、其余 warn）；
+  删掉 `PlatformHooks.afterHotAddConfigScreen` 及其客户端实现。
+- 行为保持不变（Xaero 开窗提前到注册 ModList 前，无依赖）；失败文案变为 `<name> patch failed: …`。
+- 验收：`./gradlew build` 绿；128 单测（新增 `CompatPatchesTest` 7 + `ArchitectureTest` 引擎不引用 patch 类 1）。
+  **未跑真机 L1**（纯重构，下次 L1 批次回归）。剩余：P1 的 1/2/4 合并；启动期准备（方案 A）另立 ADR。
+
 ## P0：会让我们「悄悄说错话」的
 
 ### ✅ 1. 反射面兼容性守卫（已完成 2026-11-15）

@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -75,6 +76,16 @@ class ArchitectureTest {
         }
         assertTrue(violations.isEmpty(),
                 "forbidden package dependencies:\n  " + String.join("\n  ", violations));
+    }
+
+    @Test
+    void engineDoesNotReferenceSpecificCompatPatches() throws IOException {
+        String engine = Files.readString(SOURCE.resolve("hotadd/HotAddEngine.java"));
+        for (String patch : List.of("ModernUIAdapter", "XaeroLibChannels",
+                "SodiumBootstrap", "VideoSettingsRedirect")) {
+            assertFalse(engine.contains(patch),
+                    "HotAddEngine must dispatch compat patches through CompatPatches, not " + patch);
+        }
     }
 
     private static void check(Path file, List<String> violations) throws IOException {

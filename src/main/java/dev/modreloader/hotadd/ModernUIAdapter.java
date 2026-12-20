@@ -24,8 +24,7 @@ import java.util.concurrent.TimeUnit;
  * the client (render) thread; classes are loaded through the game layer's loader
  * so the hot-added mod's own copy is used.
  */
-public final class ModernUIAdapter {
-    static final String PROPERTY = "modreloader.modernuiAdapter";
+public final class ModernUIAdapter implements CompatPatch {
     private static final String MOD_ID = "modernui";
     private static final String CORE = "icyllis.modernui.core.Core";
     private static final String CONTEXT_OPTIONS = "icyllis.arc3d.engine.ContextOptions";
@@ -33,21 +32,57 @@ public final class ModernUIAdapter {
     /** Every live Font Minecraft keeps: ChatScreen's EditBox uses fontFilterFishy. */
     private static final String[] FONT_FIELDS = {"font", "fontFilterFishy"};
 
-    private ModernUIAdapter() {
+    ModernUIAdapter() {
     }
 
     public static boolean enabled() {
-        return Boolean.parseBoolean(System.getProperty(PROPERTY, "false"));
+        return CompatProperties.enabled(CompatProperties.MODERN_UI_ADAPTER);
+    }
+
+    @Override
+    public String name() {
+        return "modernui";
+    }
+
+    @Override
+    public Severity severity() {
+        return Severity.REQUIRED;
+    }
+
+    @Override
+    public boolean matches(HookPoint point, HookContext ctx) {
+        return switch (point) {
+            case BEFORE_CONSTRUCT, AFTER_CONSTRUCT, AFTER_CLIENT_STARTUP ->
+                    ctx.ids().contains(MOD_ID) && enabled() && dev.modreloader.Platform.isClient();
+            default -> false;
+        };
+    }
+
+    @Override
+    public PatchResult apply(HookPoint point, HookContext ctx) {
+        return switch (point) {
+            case BEFORE_CONSTRUCT -> outcome(beforeConstruct(ctx.ids()), false);
+            case AFTER_CONSTRUCT -> outcome(afterConstruct(ctx.ids()), true);
+            case AFTER_CLIENT_STARTUP -> outcome(afterClientStartup(ctx.ids()), true);
+            default -> PatchResult.ok();
+        };
+    }
+
+    private static PatchResult outcome(String error, boolean restart) {
+        if (error == null) {
+            return PatchResult.ok();
+        }
+        return restart ? PatchResult.restart(error) : PatchResult.fail(error);
     }
 
     /**
      * Called before the mod's {@code @Mod} constructor: ModernUI starts its own UI
      * thread there, and that thread creates the recording context from whatever GPU
      * device exists at that moment. The immediate context therefore has to be in
-     * place first. Returns {@code null} when the adapter does not apply or succeeded;
-     * otherwise why it failed (caller: clean failure, nothing is half-initialized yet).
+     * place first. Returns {@code null} when the adapter succeeded; otherwise why
+     * it failed (caller: clean failure, nothing is half-initialized yet).
      */
-    static String beforeConstruct(java.util.Set<String> ids) {
+    private static String beforeConstruct(java.util.Set<String> ids) {
         if (ids == null || !ids.contains(MOD_ID) || !enabled()
                 || !dev.modreloader.Platform.isClient()) {
             return null;
@@ -62,7 +97,7 @@ public final class ModernUIAdapter {
      * the first drawn string (a toast) NPEs. Backfill it from the same source the
      * mixin uses ({@code TextLayoutEngine.getInstance().getTextRenderer()}).
      */
-    static String afterConstruct(java.util.Set<String> ids) {
+    private static String afterConstruct(java.util.Set<String> ids) {
         if (ids == null || !ids.contains(MOD_ID) || !enabled()
                 || !dev.modreloader.Platform.isClient()) {
             return null;
@@ -227,7 +262,7 @@ public final class ModernUIAdapter {
      * drawn string NPEs in {@code RenderType.draw}. preloadShaders() re-reads the
      * now-registered instances.
      */
-    static String afterClientStartup(java.util.Set<String> ids) {
+    private static String afterClientStartup(java.util.Set<String> ids) {
         if (ids == null || !ids.contains(MOD_ID) || !enabled()
                 || !dev.modreloader.Platform.isClient()) {
             return null;

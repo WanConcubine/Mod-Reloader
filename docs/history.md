@@ -2668,3 +2668,21 @@ FML 的 `ConfigTracker.loadConfigs(Type.SERVER, …)` 在**世界启动**时遍�
   （`enhancedRedefinition=true`、late AT enabled）。jar 仍在 `mods/`，Create 按启动加载（未走热加）。
   同会话发现同意页正文遮挡按钮，已修复（构建/单测通过，视觉复验待下次无 JBR 会话）。
 - tag `v0.1.1`；GitHub Release 附 jar。
+
+## 2026-12-20（代码坏味道复审：per-mod 适配 → patch 注册表）
+
+- 复审 `src/main/java` 分支与开关：主坏味道是四个逐 mod 适配（ModernUI 4 个调用点 + UI 稳态回填、XaeroLib
+  open/close、SodiumBootstrap、VideoSettingsRedirect）以直接调用缝在引擎流程里，匹配键/失败策略/开关/生命周期
+  四种不一致，新增 patch 要改 `HotAddEngine.add`（开闭违背）。同族重复：`mixinTier` 谓词 3 份、ModernUI 重启块 2 份、
+  `modreloader.sodiumBootstrap` 字面量 2 份、`ModReloaderI18n.blockReason` 字符串分流。登记到 tech-debt.md
+  「2026-12-20 复审」；`AddStagePlan`/`FailureAnalyzer` switch/分析器规则等封闭枚举不算坏味道。
+- 决定形状：`hotadd/compat` 放 `CompatPatch`（策略）+ `HookPoint` + `CompatPatches`（注册表，静态表，非 DI）；
+  启动期准备按所有者选定的 **A**（玩家在 UI 点“准备”才登记）另立 ADR。
+
+- 实施（第 1 步）：新增 `hotadd/{HookPoint,CompatPatch,HookContext,PatchResult,CompatPatches,CompatProperties}`；
+  `ModernUIAdapter`（REQUIRED，FAIL/RESTART）、`XaeroLibChannels`（BEFORE_CONSTRUCT 开窗 / AFTER_SUCCESS 关窗）、
+  `SodiumBootstrap`、`client/VideoSettingsRedirect`（`ClientBootstrap` 注册）实现 `CompatPatch`；
+  `HotAddEngine` 改为在 5 个 `HookPoint` fire（不再 import 具体 patch 类），删除
+  `PlatformHooks.afterHotAddConfigScreen`；日志经可注入 `Reporter` 保证注册表无游戏可单测。
+  `./gradlew build` 绿；**128 单测 PASS**（新增 `CompatPatchesTest` 7 + `ArchitectureTest` 1）。
+  未跑真机 L1（纯重构）。

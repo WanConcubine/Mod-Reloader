@@ -168,30 +168,12 @@ public final class HotAddEngine {
             if ((failure = prepareModules(run)) != null) return recordFailure(run, failure);
             if ((failure = applyMixins(run)) != null) return recordFailure(run, failure);
             if ((failure = applyCoremods(run)) != null) return recordFailure(run, failure);
-            // ModernUI starts its UI thread in @Mod construct and that thread creates
-            // the recording context from the GPU device present at that moment, so its
-            // renderer init has to be replayed before the constructor runs.
-            String modernUi = ModernUIAdapter.beforeConstruct(run.ids);
-            if (modernUi != null) {
-                return fail(run.rollback, Stage.VALIDATE, FailureKind.UNKNOWN,
-                        "modernui adapter failed: " + modernUi + "; restart required");
-            }
+            Result beforeConstruct = firePatches(run, HookPoint.BEFORE_CONSTRUCT, Stage.VALIDATE);
+            if (beforeConstruct != null) return beforeConstruct;
             if ((failure = registerModList(run)) != null) return recordFailure(run, failure);
             if ((failure = construct(run)) != null) return recordFailure(run, failure);
-            // ModernUI's Font mixin field exists on the live Font only after the add;
-            // its UI thread is already running, so a failure here must restart.
-            String modernUiFont = ModernUIAdapter.afterConstruct(run.ids);
-            if (modernUiFont != null) {
-                ModReloader.LOGGER.error("[ModReloader] modernui adapter (after construct) failed: "
-                        + "{}; restarting instead of continuing", modernUiFont);
-                dev.modreloader.launch.Relauncher.saveAndRestartCurrentClient(
-                                "modernui adapter failed: " + modernUiFont)
-                        .ifPresent(reason -> ModReloader.LOGGER.error(
-                                "[ModReloader] cannot relaunch after the modernui adapter failed: {}",
-                                reason));
-                return fail(run.rollback, Stage.CONSTRUCT, FailureKind.UNKNOWN,
-                        "modernui adapter failed: " + modernUiFont + "; restart required");
-            }
+            Result afterConstruct = firePatches(run, HookPoint.AFTER_CONSTRUCT, Stage.CONSTRUCT);
+            if (afterConstruct != null) return afterConstruct;
             if ((failure = commitRegistry(run)) != null) return recordFailure(run, failure);
             // Enum constants must exist before the mod's static initializers run
             // from the event replay (Farmer's Delight's RecipeCategories.<clinit>).
@@ -200,7 +182,8 @@ public final class HotAddEngine {
             if ((failure = injectPacks(run)) != null) return recordFailure(run, failure);
             if ((failure = runSidedStartup(run)) != null) return recordFailure(run, failure);
             if ((failure = reloadData(run)) != null) return recordFailure(run, failure);
-            run.hooks.afterHotAddConfigScreen(run.primaryJar, run.containers);
+            Result afterDatapack = firePatches(run, HookPoint.AFTER_DATAPACK, Stage.NONE);
+            if (afterDatapack != null) return afterDatapack;
             return succeed(run);
         } catch (Throwable t) {
             return recordFailure(run, unexpected(run, t));
@@ -759,11 +742,6 @@ public final class HotAddEngine {
             RegistryStage.begin(rollback);
             CustomRegistries.open(rollback);
         }
-        // XaeroLib freezes its config-channel registry at startup; the Xaero
-        // mods register their channels during construct/common setup.
-        if (XaeroLibChannels.appliesTo(run.primaryJar)) {
-            XaeroLibChannels.open(rollback);
-        }
         PlatformHooks hooks = PlatformHooks.get();
         run.hooks = hooks;
         run.keysBefore = hooks.keyMappingCount();
@@ -998,19 +976,8 @@ public final class HotAddEngine {
                         + "queued after the startup event", keysAdded);
             }
         }
-        String modernUiShaders = ModernUIAdapter.afterClientStartup(run.ids);
-        if (modernUiShaders != null) {
-            ModReloader.LOGGER.error("[ModReloader] modernui adapter (shaders) failed: {}; "
-                    + "restarting instead of continuing", modernUiShaders);
-            dev.modreloader.launch.Relauncher.saveAndRestartCurrentClient(
-                            "modernui adapter failed: " + modernUiShaders)
-                    .ifPresent(reason -> ModReloader.LOGGER.error(
-                            "[ModReloader] cannot relaunch after the modernui adapter failed: {}",
-                            reason));
-            return fail(rollback, Stage.CLIENT, FailureKind.UNKNOWN,
-                    "modernui adapter failed: " + modernUiShaders + "; restart required");
-        }
-        SodiumBootstrap.afterClientStartup(run.ids);
+        Result clientPatches = firePatches(run, HookPoint.AFTER_CLIENT_STARTUP, Stage.CLIENT);
+        if (clientPatches != null) return clientPatches;
         run.keysAfter = hooks.keyMappingCount();
 
         // 4a. payloads: NeoForge closes its network registry after start-up, so
@@ -1097,7 +1064,11 @@ public final class HotAddEngine {
         // this add's listeners. Runs last: nothing failure-prone follows, and
         // the mod's registries/data packs are already in place.
         ServerLifecycleReplay.replay(run.busSnapshot);
-        XaeroLibChannels.close();
+        CompatPatches.Stop afterSuccess = CompatPatches.fire(HookPoint.AFTER_SUCCESS, hookContext(run));
+        if (afterSuccess != null) {
+            ModReloader.LOGGER.error("[ModReloader] {} patch failed after the add completed: {}",
+                    afterSuccess.patch().name(), afterSuccess.result().message());
+        }
         ModReloader.LOGGER.info("[ModReloader] {}", message);
         return new Result(true, message);
     }
@@ -1181,6 +1152,29 @@ public final class HotAddEngine {
             ModReloader.LOGGER.warn("[ModReloader] cannot read the access transformer of {}", jar, t);
             return "composition unavailable";
         }
+    }
+
+    private static HookContext hookContext(Run run) {
+        return new HookContext(run.ids, run.primaryJar, run.containers, run.rollback);
+    }
+
+    /** Fires the compat patches at {@code point}; a stop becomes a failed stage result. */
+    private static Result firePatches(Run run, HookPoint point, Stage stage) {
+        CompatPatches.Stop stop = CompatPatches.fire(point, hookContext(run));
+        if (stop == null) {
+            return null;
+        }
+        String detail = stop.result().message();
+        String message = stop.patch().name() + " patch failed: " + detail + "; restart required";
+        if (stop.result().kind() == PatchResult.Kind.RESTART) {
+            ModReloader.LOGGER.error("[ModReloader] {}; restarting instead of continuing", message);
+            dev.modreloader.launch.Relauncher.saveAndRestartCurrentClient(
+                            stop.patch().name() + " patch failed: " + detail)
+                    .ifPresent(reason -> ModReloader.LOGGER.error(
+                            "[ModReloader] cannot relaunch after the {} patch failed: {}",
+                            stop.patch().name(), reason));
+        }
+        return fail(run.rollback, stage, FailureKind.UNKNOWN, message);
     }
 
     private static Result fail(Rollback rollback, String message) {

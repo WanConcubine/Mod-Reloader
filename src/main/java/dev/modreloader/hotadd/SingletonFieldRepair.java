@@ -25,7 +25,7 @@ final class SingletonFieldRepair {
         if (!MINECRAFT.equals(dotted)) {
             return;
         }
-        if (!Boolean.parseBoolean(System.getProperty("modreloader.sodiumBootstrap", "false"))) {
+        if (!CompatProperties.enabled(CompatProperties.SODIUM_BOOTSTRAP)) {
             return;
         }
         try {

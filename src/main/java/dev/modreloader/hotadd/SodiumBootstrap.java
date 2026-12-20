@@ -5,8 +5,6 @@ import dev.modreloader.Platform;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
 
-import java.util.Set;
-
 /**
  * Replays the start-up work Sodium does through mixins that cannot run again.
  *
@@ -23,25 +21,34 @@ import java.util.Set;
  * hits an uninitialized {@code SpriteContents$Ticker.parent} on old sprites, so it
  * is not a fix yet.
  */
-final class SodiumBootstrap {
+final class SodiumBootstrap implements CompatPatch {
     private static final String SODIUM = "sodium";
 
-    private SodiumBootstrap() {
+    SodiumBootstrap() {
     }
 
-    static void afterClientStartup(Set<String> ids) {
-        if (!ids.contains(SODIUM) || !Platform.isClient()) {
-            return;
-        }
-        if (!Boolean.parseBoolean(System.getProperty("modreloader.sodiumBootstrap", "false"))) {
+    @Override
+    public String name() {
+        return "sodium";
+    }
+
+    @Override
+    public boolean matches(HookPoint point, HookContext ctx) {
+        return point == HookPoint.AFTER_CLIENT_STARTUP
+                && ctx.ids().contains(SODIUM) && Platform.isClient();
+    }
+
+    @Override
+    public PatchResult apply(HookPoint point, HookContext ctx) {
+        if (!CompatProperties.enabled(CompatProperties.SODIUM_BOOTSTRAP)) {
             ModReloader.LOGGER.info("[ModReloader] Sodium bootstrap disabled by property");
-            return;
+            return PatchResult.ok();
         }
         ClassLoader loader = gameLoader();
         if (loader == null) {
             ModReloader.LOGGER.warn(
                     "[ModReloader] Sodium bootstrap skipped: cannot find the game-layer loader");
-            return;
+            return PatchResult.ok();
         }
         String version = ModList.get().getModContainerById(SODIUM)
                 .map(container -> container.getModInfo().getVersion().toString())
@@ -70,6 +77,7 @@ final class SodiumBootstrap {
                     "net.minecraft.server.packs.resources.ResourceManager", false, loader);
             scanner.getMethod("checkIfCoreShaderLoaded", managerType).invoke(null, resourceManager);
         });
+        return PatchResult.ok();
     }
 
     private static ClassLoader gameLoader() {
