@@ -66,6 +66,27 @@ public final class JbrSupport {
         return arguments.stream().anyMatch(arg -> arg.contains("AllowEnhancedClassRedefinition"));
     }
 
+    /** Explicit dev override; unset means "follow the prepared environment". */
+    public static final String LATE_AT_PROPERTY = "modreloader.lateAt";
+
+    /**
+     * Late AT is part of the prepared environment: once the process is JBR with
+     * enhanced redefinition it is on by default. The property stays as an explicit
+     * override (dev runs, and {@code -Dmodreloader.lateAt=false} to opt out); a
+     * blank/unset value must not make the "one prepare click" flow depend on a
+     * second switch.
+     */
+    public static boolean lateAtEnabled() {
+        return lateAtEnabled(System.getProperty(LATE_AT_PROPERTY), enhancedRedefinition());
+    }
+
+    public static boolean lateAtEnabled(String property, boolean enhancedJbr) {
+        if (property != null && !property.isBlank()) {
+            return Boolean.parseBoolean(property);
+        }
+        return enhancedJbr;
+    }
+
     public static Status status() {
         if (!isJbr()) {
             return Status.NOT_JBR;

@@ -106,10 +106,10 @@ public final class FailureAnalyzer {
         Component summary = ModReloaderI18n.blockReason(inspection);
         Component suggestion;
         if (!inspection.ok()) {
-            String error = inspection.error() == null ? "" : inspection.error();
-            suggestion = Component.translatable(error.contains("GAMELIBRARY")
-                    ? "modreloader.failure.library.suggestion"
-                    : "modreloader.preflight.suggestion.invalid");
+            suggestion = Component.translatable(
+                    inspection.error().kind() == ModInspection.ErrorKind.LIBRARY
+                            ? "modreloader.failure.library.suggestion"
+                            : "modreloader.preflight.suggestion.invalid");
         } else if (inspection.alreadyLoaded()) {
             suggestion = Component.translatable("modreloader.preflight.suggestion.restart");
         } else if (inspection.accessTransformers()) {
@@ -148,8 +148,7 @@ public final class FailureAnalyzer {
         lines.add(I18n.get("modreloader.detail.mixinruntime", MixinRuntimeSupport.describe()));
         // A preflight rejection needs the JBR guide when an AT or a mixin layout
         // change is what stands in the way; a missing dependency is not JBR's problem.
-        boolean mixinTier = inspection.tier() == ModInspection.Tier.FEI
-                || (inspection.tier() == ModInspection.Tier.GUIFEI && inspection.mixins());
+        boolean mixinTier = inspection.mixinTier();
         boolean jbrHelps = inspection.accessTransformers()
                 || (mixinTier && MixinRuntimeSupport.available() && !JbrSupport.available());
         return new Report(title, summary, suggestion, String.join("\n", lines),

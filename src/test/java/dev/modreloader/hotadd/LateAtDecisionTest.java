@@ -1,5 +1,6 @@
 package dev.modreloader.hotadd;
 
+import dev.modreloader.inspect.JbrSupport;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,19 +14,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LateAtDecisionTest {
     @Test
     void enhancedJbrEnablesLateAtWithoutTheProperty() {
-        assertTrue(LateAccessTransformers.lateAtEnabled(null, true));
-        assertTrue(LateAccessTransformers.lateAtEnabled(" ", true));
+        assertTrue(JbrSupport.lateAtEnabled(null, true));
+        assertTrue(JbrSupport.lateAtEnabled(" ", true));
     }
 
     @Test
     void stockStaysOffWithoutTheProperty() {
-        assertFalse(LateAccessTransformers.lateAtEnabled(null, false));
-        assertFalse(LateAccessTransformers.lateAtEnabled("", false));
+        assertFalse(JbrSupport.lateAtEnabled(null, false));
+        assertFalse(JbrSupport.lateAtEnabled("", false));
     }
 
     @Test
     void explicitPropertyWinsInBothDirections() {
-        assertTrue(LateAccessTransformers.lateAtEnabled("true", false));
-        assertFalse(LateAccessTransformers.lateAtEnabled("false", true));
+        assertTrue(JbrSupport.lateAtEnabled("true", false));
+        assertFalse(JbrSupport.lateAtEnabled("false", true));
     }
 }

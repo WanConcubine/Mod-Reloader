@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,19 @@ class ModInspectorTest {
                 "META-INF/neoforge.mods.toml",
                 "modLoader = \"javafml\"\n\n[[mods]]\nmodId = \"demo\"\n"));
         assertFalse(ModInspector.isGameLibrary(jar));
+    }
+
+    @Test
+    void failedInspectionCarriesAStructuredKind(@TempDir Path dir) throws IOException {
+        ModInspection missing = ModInspector.inspect(dir.resolve("missing.jar"));
+        assertFalse(missing.ok());
+        assertEquals(ModInspection.ErrorKind.NOT_A_FILE, missing.error().kind());
+        assertEquals("not a file", missing.error().message());
+
+        Path notJar = dir.resolve("notes.txt");
+        Files.writeString(notJar, "hello");
+        ModInspection wrongExtension = ModInspector.inspect(notJar);
+        assertEquals(ModInspection.ErrorKind.NOT_A_JAR, wrongExtension.error().kind());
     }
 
     private static void writeJar(Path jar, Map<String, String> entries) throws IOException {

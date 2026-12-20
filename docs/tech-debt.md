@@ -110,13 +110,19 @@ mixin 落定 / payload / capability / 命令重放；任一之后再失败即置
 四处不一致：① 匹配键三种（ids / 字节码引用 / mixin 声明），无 jar 内容哈希；② 失败策略三种各写各的；
 ③ 开关属性名散落；④ 生命周期不对称（Xaero 的 close 只在 `succeed()`、失败靠 rollback；ModernUI 的稳态回填挂在 UI 层）。
 
-### P1 同族重复
+### ✅ P1 同族重复（2026-12-20 已收口）
 
-1. `mixinTier` 谓词复制 3 份：`ModReloaderI18n` 84、`FailureAnalyzer` 151、`ModReloaderScreen` 180。
-2. ModernUI 失败重启块复制 2 份：`HotAddEngine` 183-194 与 1001-1012。
-3. `ModReloaderI18n.blockReason` 用字符串 `contains/equals` 对 `ModInspector` 的错误文本分流（7 支，顺序敏感；诊断层，可后置）。
-4. 实验开关散落：`failAfter*` 4 处内联 + `tickBarrier`/`skipCapabilityReplay`/`lateAt`/`sodiumBootstrap`（后者字面量在
-   `SodiumBootstrap` 与 `SingletonFieldRepair` 各一份）/`modernuiAdapter`。failAfter 属 harness 注入可留，字符串重复要收。
+1. ✅ `mixinTier` 谓词原复制 5 份（`ModReloaderI18n`、`FailureAnalyzer`、`ModReloaderScreen` 以及
+   `ModInspection.canHotLoad`/`blockReason` 内部各一份）→ `ModInspection.mixinTier()` 单一来源；单测钉住
+   FEI / GUIFEI+混入 / GUIFEI 无混入 / PIN / HUANGHOU 五态。
+2. ✅ ModernUI 失败重启块两份 → 上一提交已由 `HotAddEngine.firePatches` 统一（构造前 FAIL、构造后/客户端 RESTART 同一条路径）。
+3. ✅ `ModReloaderI18n.blockReason` 的 7 支字符串 `contains/equals` 分流 → `ModInspection.ErrorKind`
+   枚举（NOT_A_FILE / NOT_A_JAR / CORRUPT / LIBRARY / NOT_A_MOD / INVALID_METADATA / NO_MODS /
+   NO_FILE_INFO / WRAPPER_UNREADABLE / UNKNOWN）+ `ModInspection.Error(kind, message)`；
+   `FailureAnalyzer` 也按 kind 选建议；原始英文 message 保留下游显示。
+4. ✅ 属性字符串重复：`CompatProperties` 收 ModernUI/Sodium；`modreloader.lateAt` 与
+   “显式属性优先，否则跟随增强 JBR”规则移到 `JbrSupport.lateAtEnabled()`，`LateAccessTransformers` 与
+   `HotAddWhy` 共用（后者原先复制了一份）。
 5. 大文件债（非 if 链，记录不动）：`MixinSupport` 1176 行、`LateCoremod` 775 行。
 
 ### 不算坏味道（别误伤）

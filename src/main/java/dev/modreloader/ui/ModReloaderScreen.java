@@ -177,8 +177,7 @@ public final class ModReloaderScreen extends Screen {
         if (inspection.accessTransformers()) {
             return true;
         }
-        return inspection.tier() == ModInspection.Tier.FEI
-                || (inspection.tier() == ModInspection.Tier.GUIFEI && inspection.mixins());
+        return inspection.mixinTier();
     }
 
     private Component rowLabel(int index) {

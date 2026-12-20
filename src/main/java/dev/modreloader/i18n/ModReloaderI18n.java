@@ -32,29 +32,18 @@ public final class ModReloaderI18n {
     public static Component blockReason(ModInspection inspection, boolean allowRegistryContent,
                                         boolean allowLateAccessTransformers) {
         if (!inspection.ok()) {
-            String error = inspection.error() == null ? "" : inspection.error();
-            if (error.contains("GAMELIBRARY")) {
-                return Component.translatable("modreloader.preflight.library");
-            }
-            if (error.contains("not a valid jar")) {
-                return Component.translatable("modreloader.preflight.invalid_jar");
-            }
-            if (error.contains("not a NeoForge mod jar")) {
-                return Component.translatable("modreloader.preflight.invalid_not_mod");
-            }
-            if (error.equals("not a file")) {
-                return Component.translatable("modreloader.preflight.invalid_file");
-            }
-            if (error.equals("not a .jar")) {
-                return Component.translatable("modreloader.preflight.invalid_extension");
-            }
-            if (error.contains("cannot identify mods")) {
-                return Component.translatable("modreloader.preflight.invalid_metadata");
-            }
-            if (error.contains("jar declares no mods")) {
-                return Component.translatable("modreloader.preflight.no_mods");
-            }
-            return Component.translatable("modreloader.preflight.invalid", error);
+            ModInspection.Error error = inspection.error();
+            return switch (error.kind()) {
+                case LIBRARY -> Component.translatable("modreloader.preflight.library");
+                case CORRUPT -> Component.translatable("modreloader.preflight.invalid_jar");
+                case NOT_A_MOD -> Component.translatable("modreloader.preflight.invalid_not_mod");
+                case NOT_A_FILE -> Component.translatable("modreloader.preflight.invalid_file");
+                case NOT_A_JAR -> Component.translatable("modreloader.preflight.invalid_extension");
+                case INVALID_METADATA -> Component.translatable("modreloader.preflight.invalid_metadata");
+                case NO_MODS -> Component.translatable("modreloader.preflight.no_mods");
+                case NO_FILE_INFO, WRAPPER_UNREADABLE, UNKNOWN ->
+                        Component.translatable("modreloader.preflight.invalid", error.message());
+            };
         }
         if (inspection.alreadyLoaded()) {
             return Component.translatable("modreloader.preflight.already_loaded");
@@ -81,13 +70,11 @@ public final class ModReloaderI18n {
                         dependencyName(dependency.modId()), dependency.versionRange());
             }
         }
-        boolean mixinTier = inspection.tier() == ModInspection.Tier.FEI
-                || (inspection.tier() == ModInspection.Tier.GUIFEI && inspection.mixins());
-        if (mixinTier && !MixinRuntimeSupport.available()) {
+        if (inspection.mixinTier() && !MixinRuntimeSupport.available()) {
             return Component.translatable("modreloader.preflight.mixin_runtime",
                     MixinRuntimeSupport.name());
         }
-        if (mixinTier && !JbrSupport.available()) {
+        if (inspection.mixinTier() && !JbrSupport.available()) {
             // Still loadable: only layout-changing targets on loaded classes need JBR.
             return Component.translatable(JbrSupport.status() == JbrSupport.Status.JBR_NO_ENHANCED
                     ? "modreloader.preflight.mixin_no_jbr_flag"

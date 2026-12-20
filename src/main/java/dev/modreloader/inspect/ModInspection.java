@@ -13,7 +13,20 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
                             boolean mixins, boolean registry, boolean nativeCode,
                             boolean alreadyLoaded, boolean clientSideOnly,
                             boolean accessTransformers,
-                            List<Dependency> dependencies, List<String> notes, String error) {
+                            List<Dependency> dependencies, List<String> notes, Error error) {
+
+    /** Why the jar could not be inspected; UI branches on this instead of matching text. */
+    public enum ErrorKind {
+        NOT_A_FILE, NOT_A_JAR, CORRUPT, LIBRARY, NOT_A_MOD, INVALID_METADATA, NO_MODS,
+        NO_FILE_INFO, WRAPPER_UNREADABLE, UNKNOWN
+    }
+
+    /** {@code message} is the raw detail kept for logs and the generic failure line. */
+    public record Error(ErrorKind kind, String message) {
+        public Error {
+            message = message == null ? "" : message;
+        }
+    }
 
     /**
      * Hot-add tiers. The names are the project's own ranks; there is no numeric
@@ -88,7 +101,7 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
                 return false;
             }
         }
-        if (tier == Tier.FEI || (tier == Tier.GUIFEI && mixins)) {
+        if (mixinTier()) {
             // JBR is not a gate any more: a mixin that keeps the class layout still
             // applies on a stock JVM, and a target that is not loaded is transformed
             // on load. Only a layout change on an already-loaded class needs JBR, and
@@ -98,6 +111,11 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
         return true;
     }
 
+    /** True when the mod's mixins need the mixin hot-add path (FEI, or GUIFEI with mixins). */
+    public boolean mixinTier() {
+        return tier == Tier.FEI || (tier == Tier.GUIFEI && mixins);
+    }
+
     /** Fei-tier mods need MixinRuntime to reopen Mixin's frozen config list. */
     public boolean mixinRuntimeMissing() {
         return tier == Tier.FEI && !MixinRuntimeSupport.available();
@@ -105,7 +123,7 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
 
     public String blockReason() {
         if (!ok()) {
-            return error;
+            return error.message();
         }
         if (alreadyLoaded) {
             return "already loaded; updating requires a restart";
@@ -121,7 +139,7 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
                 return "missing dependency: " + dependency.modId() + " " + dependency.versionRange();
             }
         }
-        if ((tier == Tier.FEI || (tier == Tier.GUIFEI && mixins)) && !JbrSupport.available()) {
+        if (mixinTier() && !JbrSupport.available()) {
             return "fei-tier without JBR: layout-preserving mixins apply, layout-changing "
                     + "targets are refused (" + JbrSupport.describe() + ")" + JbrSupport.hint();
         }
@@ -133,7 +151,7 @@ public record ModInspection(Path jar, String fileName, List<Mod> mods, Tier tier
 
     public String summary() {
         if (!ok()) {
-            return fileName + " · " + error;
+            return fileName + " · " + error.message();
         }
         String ids = mods.stream()
                 .map(mod -> mod.modId() + " " + mod.version())

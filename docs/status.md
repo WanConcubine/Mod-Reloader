@@ -63,7 +63,7 @@
 | **capability 重放** | 五项全 present；`-PskipCapabilityReplay=true` 时五项 MISSING（反证） | `-PverifyCapabilities=<jar>`；[dogfood-gameplay.md](features/dogfood-gameplay.md) §1.1 |
 | **late AT（实验性）** | Jade 57/39、JEI 34/16、Controlling 1/1；Jade 回滚 39/39 ok；**类级 `public-f` 拒绝**（`stage=VALIDATE kind=ACCESS_TRANSFORMER`）；**方法级 `-f` 重定义后调用点崩（问题 64）**；**嵌套 mod AT 已接入**（2026-11-19：Create/Iris 越过嵌套 AT）；**增强 JBR 下自动启用**（`-Dmodreloader.lateAt=false` 可关） | `-PlateAt=true` 仅 dev 覆盖；[late-at.md](features/late-at.md) |
 | **失败回滚** | post-ModList / post-pack 恢复 ModList/module/config/类/资源包；post-construct 监听器按实例摘除 | `-PverifyRollback` / `-PfailAfterModList` / `-PfailAfterPack` / `-PfailAfterConstruct` |
-| **工程底座** | `capabilities` 10 组全 ok；无 `libs/` 可 `clean build`；**128 个无游戏 Java 单测**；i18n 两语言**各 197 key** | `./gradlew build`/`test`；[tech-debt.md](tech-debt.md) |
+| **工程底座** | `capabilities` 10 组全 ok；无 `libs/` 可 `clean build`；**130 个无游戏 Java 单测**；i18n 两语言**各 197 key** | `./gradlew build`/`test`；[tech-debt.md](tech-debt.md) |
 | **ModernUI 适配（opt-in 实验）** | 真机 PASS（2026-11-21）：构造前 `Core.initialize + initOpenGL`（UI 线程据此建 recording context）→ 构造后回填 `Minecraft.font`/`fontFilterFishy` 的 `modernUI_MC$textRenderer` → shader 重建后 `TextRenderType.preloadShaders()`；每 tick/每屏兜底回填。`-Dmodreloader.modernuiAdapter=true` 才启用 | `hotadd/ModernUIAdapter`；白名单 J2 |
 | **SERVER 配置** | 世界内热加：引擎立即从 `<world>/serverconfig` 加载；标题屏热加：FML 在**世界启动**时自动加载；**专用服不加载 CLIENT 配置**。实测：Create 专用服热加 `loaded 2 config(s): create-common.toml, create-server.toml` | `hotadd/ModConfigs` |
 | **专用服热加（一等目标）** | 2026-11-21 本机 dev dedicated server：Create `serverAddCommand` **PASS**（registry? 否；flywheel/ponder/create，configs common+server）；Mekanism **PASS**（registry 93、blocks→1260、items→1714、AT 客户端目标跳过）；architectury **PASS**；`serverRunState`（failAfterRegistry）**PASS**（dirty + 周期告警 + 第二次 add 拒绝）；`serverWhy` **PASS**（判词按 late AT 修正后与 add 一致）；`/modreloader` 服务端要求 permission 2（控制台/OP），permission-0 源被拒（harness 实测）；**问题 65 修复后复跑 Create 仍 PASS**（6 个 config 各 `attached 4 processor listener(s)`、`verify create: isLoaded=true`） | `runServer -PserverAddCommand/-PserverRunState/-PserverWhy`；[mod-whitelist](features/mod-whitelist.md) |
@@ -609,13 +609,19 @@
 | **P3-2** | 产品化下一步 | 托管重启端到端、嵌套 mod 容器、可分发形态、coremod target 报告 | [managed-relaunch.md](features/managed-relaunch.md) 未验证项 |
 | **P3-3** | 分析器 Fabric 校准 | intermediary 名 → 核心类识别；置信度校准 | 校准表扩充 |
 | **P0-新** | 专用服「世界加载前热加」 | 数据包注册表只对下一个世界生效；专用服目前只能在世界加载后 add。方案：启动期从 `modreloader/inbox` 或控制台参数（如 `--modreloader-add=…`）在 `WorldLoader` 之前热加，再加载世界 | 专用服 Create 当前世界可用（`potato_projectile/type` 存在） |
-| **P0-新** | ✅ 逐 mod 适配收口为 patch 注册表（开闭） | `CompatPatch`/`HookPoint`/`CompatPatches`/`CompatProperties`；ModernUI / XaeroLib / SodiumBootstrap / VideoSettingsRedirect 迁移；引擎不再引用具体 patch 类；行为不变 | `./gradlew build` 绿；128 单测（`CompatPatchesTest` 7 + `ArchitectureTest` 1）；真机 L1 未跑 |
+| **P0-新** | ✅ 逐 mod 适配收口为 patch 注册表（开闭） | `CompatPatch`/`HookPoint`/`CompatPatches`/`CompatProperties`；ModernUI / XaeroLib / SodiumBootstrap / VideoSettingsRedirect 迁移；引擎不再引用具体 patch 类；行为不变 | `./gradlew build` 绿；130 单测；真机 L1 未跑 |
+| **P1-新** | ✅ P1 同族去重 | `ModInspection.mixinTier()`（5 份→1）；`ModInspection.ErrorKind` 取代字符串分流；`JbrSupport.lateAtEnabled()` 合并 lateAt 策略；属性名统一 `CompatProperties`/`JbrSupport` | 单测 + 构建绿；真机 L1 未跑 |
 | **tech-debt** | ✅ P0-5/P0-6/P1-12/P1-13（高风险）/P1-14（规则）/P2-10/P2-15（TestWorld/TestConnection）/包分层 | [tech-debt.md](tech-debt.md) | 构建绿 + 回归 |
 
 ## 最近变更
 
 > 逐步过程与证据见 [history.md](history.md)；这里只留最近三条。
 
+- **2026-12-20（P1 去重）**：`mixinTier` 谓词 5 份重复收成 `ModInspection.mixinTier()`；
+  `ModReloaderI18n`/`FailureAnalyzer` 的 `error.contains/equals` 字符串分流改为
+  `ModInspection.ErrorKind` 枚举（`Error(kind, message)`）；`modreloader.lateAt` 决策移到
+  `JbrSupport.lateAtEnabled()`（`HotAddWhy` 不再复制一份）；`mixinRuntime` 等语义未变。
+  `./gradlew build` 绿、**130 单测 PASS**（新增 `mixinTier` 五态与 `ModInspector` 错误分类测试）；未跑真机 L1。
 - **2026-12-20（代码坏味道复审 + patch 注册表）**：定位并登记逐 mod 适配硬编码（ModernUI / XaeroLib /
   SodiumBootstrap / VideoSettingsRedirect 四个 patch 的调用点、匹配键、失败策略、开关各自为政）与同族重复
   （`mixinTier` ×3、ModernUI 重启块 ×2、属性字符串重复）到 [tech-debt.md](tech-debt.md)；**已完成第 1 步**：

@@ -62,15 +62,7 @@ public final class LateAccessTransformers {
      * on a second switch.
      */
     public static boolean enabled() {
-        return lateAtEnabled(System.getProperty("modreloader.lateAt"),
-                JbrSupport.enhancedRedefinition());
-    }
-
-    static boolean lateAtEnabled(String property, boolean enhancedJbr) {
-        if (property != null && !property.isBlank()) {
-            return Boolean.parseBoolean(property);
-        }
-        return enhancedJbr;
+        return JbrSupport.lateAtEnabled();
     }
 
     public static Result apply(Path jar, Rollback rollback) {

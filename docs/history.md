@@ -2686,3 +2686,10 @@ FML 的 `ConfigTracker.loadConfigs(Type.SERVER, …)` 在**世界启动**时遍�
   `PlatformHooks.afterHotAddConfigScreen`；日志经可注入 `Reporter` 保证注册表无游戏可单测。
   `./gradlew build` 绿；**128 单测 PASS**（新增 `CompatPatchesTest` 7 + `ArchitectureTest` 1）。
   未跑真机 L1（纯重构）。
+
+- P1 去重（2026-12-20）：`mixinTier` 5 份重复（I18n/FailureAnalyzer/ModReloaderScreen/ModInspection 内部两处）
+  收成 `ModInspection.mixinTier()`；`ModReloaderI18n.blockReason` 的错误文本 `contains/equals` 分流与
+  `FailureAnalyzer` 的 `GAMELIBRARY` 文本判断改为 `ModInspection.ErrorKind` 枚举 + `Error(kind, message)`；
+  `modreloader.lateAt` 属性与“显式覆盖优先，否则跟随增强 JBR”规则移到 `JbrSupport.lateAtEnabled()`，
+  `LateAccessTransformers` 与 `HotAddWhy` 共用；`LateAtDecisionTest` 改测 JbrSupport。
+  `./gradlew build` 绿；**130 单测 PASS**（新增 `mixinTier` 五态、`ModInspector` 错误分类测试）。

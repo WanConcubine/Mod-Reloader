@@ -57,7 +57,7 @@ public final class HotAddWhy {
         }
         lines.add("why " + inspection.fileName() + " (" + Platform.side() + ")");
         if (!inspection.ok()) {
-            lines.add("  unreadable: " + inspection.error());
+            lines.add("  unreadable: " + inspection.error().message());
             lines.add("verdict: refused (not a valid mod jar)");
             return new Report(lines, false);
         }
@@ -140,7 +140,7 @@ public final class HotAddWhy {
             // The add path applies ATs through late AT whenever the enhanced JBR
             // capability is present (auto-enabled, -Dmodreloader.lateAt=false turns it
             // off). The verdict must not claim a refusal the engine would not make.
-            if (lateAtEnabled()) {
+            if (JbrSupport.lateAtEnabled()) {
                 lines.add("  note: access transformers via late AT - " + at.describe()
                         + (at.datagenOnly() ? " (all targets are datagen classes)" : ""));
             } else {
@@ -180,15 +180,6 @@ public final class HotAddWhy {
         }
         lines.add("verdict: hot-add (no mixins, no registry content)");
         return true;
-    }
-
-    /** Same rule as the engine: explicit property wins, otherwise enhanced JBR. */
-    private static boolean lateAtEnabled() {
-        String property = System.getProperty("modreloader.lateAt");
-        if (property != null && !property.isBlank()) {
-            return Boolean.parseBoolean(property);
-        }
-        return dev.modreloader.inspect.JbrSupport.enhancedRedefinition();
     }
 
     /** Empty when the mixin machinery is available, otherwise the reason it is not. */

@@ -50,10 +50,10 @@ public final class ModInspector {
     public static ModInspection inspect(Path rawJar) {
         Path jar = rawJar.toAbsolutePath().normalize();
         if (!Files.isRegularFile(jar)) {
-            return failed(jar, "not a file");
+            return failed(jar, ModInspection.ErrorKind.NOT_A_FILE, "not a file");
         }
         if (!jar.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-            return failed(jar, "not a .jar");
+            return failed(jar, ModInspection.ErrorKind.NOT_A_JAR, "not a .jar");
         }
 
         try {
@@ -64,13 +64,17 @@ public final class ModInspector {
                 if (unwrapped != null) {
                     return unwrapped;
                 }
-                return failed(jar, isGameLibrary(jar)
-                        ? "library jar (FMLModType: GAMELIBRARY) declares no mods; "
-                                + "hot-add needs a mod container"
-                        : "not a NeoForge mod jar (no mods.toml)");
+                boolean library = isGameLibrary(jar);
+                return failed(jar,
+                        library ? ModInspection.ErrorKind.LIBRARY
+                                : ModInspection.ErrorKind.NOT_A_MOD,
+                        library
+                                ? "library jar (FMLModType: GAMELIBRARY) declares no mods; "
+                                        + "hot-add needs a mod container"
+                                : "not a NeoForge mod jar (no mods.toml)");
             }
             if (!modFile.identifyMods()) {
-                return failed(jar, "cannot identify mods");
+                return failed(jar, ModInspection.ErrorKind.INVALID_METADATA, "cannot identify mods");
             }
             List<IModInfo> infos = modFile.getModInfos();
             if (infos.isEmpty()) {
@@ -78,14 +82,18 @@ public final class ModInspector {
                 if (unwrapped != null) {
                     return unwrapped;
                 }
-                return failed(jar, isGameLibrary(jar)
-                        ? "library jar (FMLModType: GAMELIBRARY) declares no mods; "
-                                + "hot-add needs a mod container"
-                        : "jar declares no mods");
+                boolean library = isGameLibrary(jar);
+                return failed(jar,
+                        library ? ModInspection.ErrorKind.LIBRARY
+                                : ModInspection.ErrorKind.NO_MODS,
+                        library
+                                ? "library jar (FMLModType: GAMELIBRARY) declares no mods; "
+                                        + "hot-add needs a mod container"
+                                : "jar declares no mods");
             }
             IModFileInfo rawFileInfo = modFile.getModFileInfo();
             if (!(rawFileInfo instanceof ModFileInfo fileInfo)) {
-                return failed(jar, "no ModFileInfo");
+                return failed(jar, ModInspection.ErrorKind.NO_FILE_INFO, "no ModFileInfo");
             }
 
             List<ModInspection.Mod> mods = new ArrayList<>();
@@ -177,10 +185,12 @@ public final class ModInspector {
                     List.copyOf(dependencies), List.copyOf(notes), null);
         } catch (UncheckedIOException e) {
             ModReloader.LOGGER.warn("[ModReloader] preflight failed for {}: not a valid zip/jar", jar);
-            return failed(jar, "not a valid jar/zip (corrupt or incomplete)");
+            return failed(jar, ModInspection.ErrorKind.CORRUPT,
+                    "not a valid jar/zip (corrupt or incomplete)");
         } catch (Throwable t) {
             ModReloader.LOGGER.warn("[ModReloader] preflight failed for {}", jar, t);
-            return failed(jar, t.getClass().getSimpleName() + ": " + t.getMessage());
+            return failed(jar, ModInspection.ErrorKind.UNKNOWN,
+                    t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
 
@@ -225,9 +235,10 @@ public final class ModInspector {
         return false;
     }
 
-    private static ModInspection failed(Path jar, String error) {
+    private static ModInspection failed(Path jar, ModInspection.ErrorKind kind, String error) {
         return new ModInspection(jar, jar.getFileName().toString(), List.of(), ModInspection.Tier.PIN,
-                false, false, false, false, false, false, List.of(), List.of(), error);
+                false, false, false, false, false, false, List.of(), List.of(),
+                new ModInspection.Error(kind, error));
     }
 
     /**
@@ -274,7 +285,8 @@ public final class ModInspector {
                     "true".equalsIgnoreCase(plainValue(toml, "clientSideOnly")), false,
                     dependencies, notes, null);
         } catch (Throwable t) {
-            return failed(wrapper, "wrapper jar: cannot read the nested mod metadata (" + t + ")");
+            return failed(wrapper, ModInspection.ErrorKind.WRAPPER_UNREADABLE,
+                    "wrapper jar: cannot read the nested mod metadata (" + t + ")");
         }
     }
 

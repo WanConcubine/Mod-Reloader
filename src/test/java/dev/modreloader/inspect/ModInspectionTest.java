@@ -46,16 +46,30 @@ class ModInspectionTest {
         assertFalse(inspection(ModInspection.Tier.HUANGHOU, false).canHotLoad(true, true));
     }
 
+    @Test
+    void mixinTierCoversFeiAndGuifeiWithMixins() {
+        assertTrue(inspection(ModInspection.Tier.FEI, false, false, true).mixinTier());
+        assertTrue(inspection(ModInspection.Tier.GUIFEI, false, false, true).mixinTier());
+        assertFalse(inspection(ModInspection.Tier.GUIFEI, false, false, false).mixinTier());
+        assertFalse(inspection(ModInspection.Tier.PIN, false, false, true).mixinTier());
+        assertFalse(inspection(ModInspection.Tier.HUANGHOU, false, false, true).mixinTier());
+    }
+
     private static ModInspection inspection(ModInspection.Tier tier, boolean accessTransformers) {
         return inspection(tier, accessTransformers, false);
     }
 
     private static ModInspection inspection(ModInspection.Tier tier, boolean accessTransformers,
                                             boolean alreadyLoaded) {
+        return inspection(tier, accessTransformers, alreadyLoaded, false);
+    }
+
+    private static ModInspection inspection(ModInspection.Tier tier, boolean accessTransformers,
+                                            boolean alreadyLoaded, boolean mixins) {
         return new ModInspection(Path.of("Mekanism-1.21.1-10.7.19.85.jar"),
                 "Mekanism-1.21.1-10.7.19.85.jar",
                 List.of(new ModInspection.Mod("mekanism", "Mekanism", "10.7.19")),
-                tier, false, tier == ModInspection.Tier.GUIFEI, false, alreadyLoaded, false,
+                tier, mixins, tier == ModInspection.Tier.GUIFEI, false, alreadyLoaded, false,
                 accessTransformers, List.of(), List.of(), null);
     }
 }
